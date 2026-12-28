@@ -57,6 +57,70 @@
           Status: Menunggu gambar denah di-upload.
         </div>
 
+        <!-- Hasil Terstruktur AI: Ringkasan, RAB, Material & Catatan -->
+        <div id="tk-ai-structured" class="hidden space-y-5 mt-4">
+          <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-4">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-800 mb-1">Ringkasan Gambar &amp; Dimensi</h3>
+            <p id="ai-ringkasan" class="text-sm text-indigo-950 leading-relaxed"></p>
+          </div>
+
+          <!-- Tabel Estimasi RAB dari AI -->
+          <div>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <h3 class="text-sm font-bold text-slate-900">💰 Estimasi Rencana Anggaran Biaya (RAB)</h3>
+              <button onclick="importAiToBoq()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
+                + Kirim Semua ke Tab BoQ / RAB
+              </button>
+            </div>
+            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+              <table class="w-full text-xs sm:text-sm text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-900 text-white">
+                    <th class="p-2.5">No</th>
+                    <th class="p-2.5">Uraian Pekerjaan</th>
+                    <th class="p-2.5 text-right">Volume</th>
+                    <th class="p-2.5">Sat.</th>
+                    <th class="p-2.5 text-right">Harga Satuan (Rp)</th>
+                    <th class="p-2.5 text-right">Total (Rp)</th>
+                  </tr>
+                </thead>
+                <tbody id="ai-rab-tbody" class="divide-y divide-slate-200 bg-white"></tbody>
+                <tfoot>
+                  <tr class="bg-emerald-50 font-bold text-emerald-950">
+                    <td colspan="5" class="p-3 text-right">Total Estimasi RAB</td>
+                    <td id="ai-rab-total" class="p-3 text-right">Rp 0</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+
+          <!-- Tabel Estimasi Kebutuhan Material -->
+          <div>
+            <h3 class="text-sm font-bold text-slate-900 mb-2">🧱 Estimasi Kebutuhan Material</h3>
+            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+              <table class="w-full text-xs sm:text-sm text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-100 text-slate-700">
+                    <th class="p-2.5">No</th>
+                    <th class="p-2.5">Nama Material</th>
+                    <th class="p-2.5 text-right">Jumlah</th>
+                    <th class="p-2.5">Satuan</th>
+                    <th class="p-2.5">Catatan</th>
+                  </tr>
+                </thead>
+                <tbody id="ai-mat-tbody" class="divide-y divide-slate-200 bg-white"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Catatan Verifikasi -->
+          <div class="bg-amber-50 border border-amber-200 rounded-xl p-4">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-amber-800 mb-1.5">⚠️ Catatan Wajib Verifikasi</h3>
+            <ul id="ai-catatan" class="list-disc list-inside text-xs sm:text-sm text-amber-950 space-y-1"></ul>
+          </div>
+        </div>
+
         <pre id="tk-ai-result" class="hidden whitespace-pre-wrap font-sans text-sm bg-slate-50 border border-slate-200 rounded-xl p-4 text-slate-800 leading-relaxed max-h-96 overflow-y-auto"></pre>
       </div>
 
@@ -138,7 +202,7 @@
     <section id="view-boq" class="hidden space-y-4">
       <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <h2 class="text-base font-bold text-slate-900">📋 Rekapitulasi Bill of Quantities (BoQ)</h2>
+          <h2 class="text-base font-bold text-slate-900">📋 Rekapitulasi Bill of Quantities (BoQ) &amp; RAB</h2>
           <div class="flex gap-2 no-print">
             <button onclick="window.print()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">🖨️ Cetak / PDF</button>
             <button onclick="clearBoq()" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">Hapus Semua</button>
@@ -151,23 +215,35 @@
               <tr class="bg-slate-100 text-slate-700">
                 <th class="p-3 rounded-tl-lg">No</th>
                 <th class="p-3">Uraian Pekerjaan</th>
-                <th class="p-3">Volume</th>
+                <th class="p-3 text-right">Volume</th>
                 <th class="p-3">Satuan</th>
+                <th class="p-3 text-right">Harga Satuan (Rp)</th>
+                <th class="p-3 text-right">Total (Rp)</th>
                 <th class="p-3 rounded-tr-lg no-print">Aksi</th>
               </tr>
             </thead>
             <tbody id="boq-tbody" class="divide-y divide-slate-200"></tbody>
+            <tfoot id="boq-tfoot" class="hidden">
+              <tr class="bg-emerald-50 font-bold text-emerald-950">
+                <td colspan="5" class="p-3 text-right">Grand Total RAB</td>
+                <td id="boq-grand-total" class="p-3 text-right">Rp 0</td>
+                <td class="no-print"></td>
+              </tr>
+            </tfoot>
           </table>
         </div>
-        <p id="boq-empty" class="text-center text-sm text-slate-400 py-8">Belum ada item di BoQ. Ukur gambar lalu klik <b>+ Kirim ke BoQ</b>.</p>
+        <p id="boq-empty" class="text-center text-sm text-slate-400 py-8">Belum ada item di BoQ/RAB. Ukur gambar atau gunakan <b>Analisis AI</b> lalu kirim ke sini.</p>
       </div>
     </section>
   </main>
 
   <script>
     const state = {
-      boq: JSON.parse(localStorage.getItem("kalkulatortek_boq") || "[]")
+      boq: JSON.parse(localStorage.getItem("kalkulatortek_boq") || "[]"),
+      lastAiRab: []
     };
+
+    const fmtRp = (n) => "Rp " + Math.round(Number(n) || 0).toLocaleString("id-ID");
 
     const tk = {
       img: null,
@@ -402,34 +478,76 @@
         toast("Volume masih 0. Kalibrasi skala dan ukur dulu!");
         return;
       }
-      state.boq.push({ id: Date.now(), name, vol, unit });
+      state.boq.push({ id: Date.now(), name, vol, unit, price: 0 });
       localStorage.setItem("kalkulatortek_boq", JSON.stringify(state.boq));
       renderBoq();
       document.getElementById("tk-boq-name").value = "";
       toast(`Berhasil kirim ${vol.toFixed(2)} ${unit} ke BoQ!`);
     }
 
+    function importAiToBoq() {
+      if (!state.lastAiRab || !state.lastAiRab.length) {
+        toast("Belum ada data RAB dari AI.");
+        return;
+      }
+      const now = Date.now();
+      state.lastAiRab.forEach((item, idx) => {
+        state.boq.push({
+          id: now + idx,
+          name: item.uraian || "Item Pekerjaan",
+          vol: Number(item.volume) || 0,
+          unit: item.satuan || "ls",
+          price: Number(item.hargaSatuan) || 0
+        });
+      });
+      localStorage.setItem("kalkulatortek_boq", JSON.stringify(state.boq));
+      renderBoq();
+      toast(`${state.lastAiRab.length} item RAB berhasil dikirim ke Tab BoQ!`);
+      switchTab("boq");
+    }
+
+    function updateBoqPrice(id, val) {
+      const row = state.boq.find((r) => r.id === id);
+      if (!row) return;
+      row.price = Number(val) || 0;
+      localStorage.setItem("kalkulatortek_boq", JSON.stringify(state.boq));
+      renderBoq();
+    }
+
     function renderBoq() {
       const tbody = document.getElementById("boq-tbody");
       const empty = document.getElementById("boq-empty");
+      const tfoot = document.getElementById("boq-tfoot");
       document.getElementById("boq-count").textContent = state.boq.length;
       tbody.innerHTML = "";
       if (!state.boq.length) {
         empty.classList.remove("hidden");
+        tfoot.classList.add("hidden");
         return;
       }
       empty.classList.add("hidden");
+      tfoot.classList.remove("hidden");
+      let grand = 0;
       state.boq.forEach((row, i) => {
+        const price = Number(row.price) || 0;
+        const total = (Number(row.vol) || 0) * price;
+        grand += total;
         const tr = document.createElement("tr");
         tr.innerHTML = `
           <td class="p-3">${i + 1}</td>
           <td class="p-3 font-medium">${row.name}</td>
-          <td class="p-3 font-bold">${Number(row.vol).toFixed(2)}</td>
+          <td class="p-3 text-right font-bold">${Number(row.vol).toFixed(2)}</td>
           <td class="p-3">${row.unit}</td>
+          <td class="p-3 text-right">
+            <input type="number" value="${price}" onchange="updateBoqPrice(${row.id}, this.value)"
+              class="w-28 text-right px-2 py-1 rounded border border-slate-300 bg-white text-xs" />
+          </td>
+          <td class="p-3 text-right font-semibold">${fmtRp(total)}</td>
           <td class="p-3 no-print"><button onclick="delBoq(${row.id})" class="text-rose-600 hover:underline text-xs font-semibold">Hapus</button></td>
         `;
         tbody.appendChild(tr);
       });
+      document.getElementById("boq-grand-total").textContent = fmtRp(grand);
     }
 
     function delBoq(id) {
@@ -447,6 +565,7 @@
     async function tkAnalyzeWithAI() {
       const statusEl = document.getElementById("tk-ai-status");
       const resEl = document.getElementById("tk-ai-result");
+      const structEl = document.getElementById("tk-ai-structured");
       const btn = document.getElementById("btn-tk-ai");
 
       if (!tk.rawBase64) {
@@ -458,6 +577,7 @@
       btn.textContent = "⏳ Menganalisis...";
       statusEl.textContent = `Mengirim ${tk.fileName || "file"} ke server /api/analyze (Gemini AI)...`;
       resEl.classList.add("hidden");
+      structEl.classList.add("hidden");
 
       try {
         const resp = await fetch("/api/analyze", {
@@ -470,10 +590,66 @@
         });
         const data = await resp.json();
         if (!resp.ok) throw new Error(data.error || "Gagal menghubungi server AI.");
-        resEl.textContent = data.result || "Tidak ada hasil.";
-        resEl.classList.remove("hidden");
-        statusEl.textContent = "Selesai! Hasil AI bersifat estimasi awal — tetap verifikasi dimensi & skala sebelum order material.";
-        toast("Analisis AI selesai!");
+
+        if (data.structured && Array.isArray(data.structured.rab)) {
+          const s = data.structured;
+          state.lastAiRab = s.rab;
+          document.getElementById("ai-ringkasan").textContent = s.ringkasan || "-";
+
+          const rabBody = document.getElementById("ai-rab-tbody");
+          rabBody.innerHTML = "";
+          let totalRab = 0;
+          s.rab.forEach((item, idx) => {
+            const vol = Number(item.volume) || 0;
+            const harga = Number(item.hargaSatuan) || 0;
+            const sub = vol * harga;
+            totalRab += sub;
+            const tr = document.createElement("tr");
+            tr.innerHTML = `
+              <td class="p-2.5">${idx + 1}</td>
+              <td class="p-2.5">
+                <div class="font-medium text-slate-900">${item.uraian}</div>
+                ${item.kategori ? `<div class="text-[11px] text-slate-500">${item.kategori}</div>` : ""}
+              </td>
+              <td class="p-2.5 text-right font-semibold">${vol.toFixed(2)}</td>
+              <td class="p-2.5">${item.satuan || "-"}</td>
+              <td class="p-2.5 text-right">${fmtRp(harga)}</td>
+              <td class="p-2.5 text-right font-semibold text-emerald-800">${fmtRp(sub)}</td>
+            `;
+            rabBody.appendChild(tr);
+          });
+          document.getElementById("ai-rab-total").textContent = fmtRp(totalRab);
+
+          const matBody = document.getElementById("ai-mat-tbody");
+          matBody.innerHTML = "";
+          (s.material || []).forEach((m, idx) => {
+            const tr = document.createElement("tr");
+            tr.innerHTML = `
+              <td class="p-2.5">${idx + 1}</td>
+              <td class="p-2.5 font-medium">${m.nama}</td>
+              <td class="p-2.5 text-right font-semibold">${Number(m.jumlah || 0).toFixed(2)}</td>
+              <td class="p-2.5">${m.satuan || "-"}</td>
+              <td class="p-2.5 text-slate-500">${m.catatan || "-"}</td>
+            `;
+            matBody.appendChild(tr);
+          });
+
+          const catUl = document.getElementById("ai-catatan");
+          catUl.innerHTML = "";
+          (s.catatan || []).forEach((c) => {
+            const li = document.createElement("li");
+            li.textContent = c;
+            catUl.appendChild(li);
+          });
+
+          structEl.classList.remove("hidden");
+        } else {
+          resEl.textContent = data.result || "Tidak ada hasil.";
+          resEl.classList.remove("hidden");
+        }
+
+        statusEl.textContent = "Selesai! Estimasi Volume, Material & RAB berhasil dibuat. Tetap verifikasi harga & dimensi di lapangan.";
+        toast("Analisis Volume, Material & RAB selesai!");
       } catch (err) {
         statusEl.textContent = "Gagal: " + err.message + " (Pastikan GEMINI_API_KEY sudah diisi di Vercel.)";
         toast("Analisis AI gagal");
