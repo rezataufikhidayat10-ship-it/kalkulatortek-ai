@@ -40,14 +40,16 @@ export default async function handler(req, res) {
     }
 
     const defaultPrompt =
-      "Kamu adalah quantity surveyor / estimator bangunan berpengalaman di Indonesia. " +
-      "Analisis gambar denah / gambar kerja ini. Tuliskan secara ringkas dan terstruktur:\n" +
-      "1. Perkiraan dimensi / ruangan yang terbaca (sebutkan jika skala atau angka kurang jelas).\n" +
-      "2. Daftar item pekerjaan utama rumah tinggal yang relevan (tanah/pondasi, beton/struktur, dinding, plafon, lantai/keramik, pintu/jendela, cat, elektrikal, plumbing).\n" +
-      "3. Catatan asumsi & hal yang wajib diverifikasi manual sebelum order material.\n" +
-      "Gunakan bahasa Indonesia yang jelas.";
+      "Kamu adalah Quantity Surveyor / Estimator bangunan berpengalaman di Indonesia. " +
+      "Analisis gambar kerja / denah ini secara teliti (baca dimensi, anotasi, spesifikasi material). " +
+      "Buat estimasi awal lengkap berupa JSON dengan struktur:\n" +
+      "- ringkasan: penjelasan singkat proyek & dimensi utama yang terbaca.\n" +
+      "- rab: array item pekerjaan (maksimal 15 item paling relevan), masing-masing berisi: kategori, uraian, volume (angka), satuan (m', m², m³, kg, bh, ls), hargaSatuan (estimasi wajar Rupiah di Indonesia, angka bulat).\n" +
+      "- material: array estimasi kebutuhan material utama, masing-masing berisi: nama, jumlah (angka), satuan (sak, m³, btg, lbr, kg, bh, roll), catatan.\n" +
+      "- catatan: array string hal-hal penting yang wajib diverifikasi manual di lapangan sebelum order material.\n" +
+      "Gunakan bahasa Indonesia yang jelas. Jangan gunakan simbol LaTeX seperti $\\emptyset$ atau $\\pm$. Gunakan simbol biasa seperti Ø atau ±.";
 
-    // Menggunakan model terbaru: gemini-3.5-flash-lite
+    // Menggunakan model terbaru: gemini-3.5-flash-lite dengan Structured JSON Output
     const endpoint =
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`;
 
@@ -70,7 +72,46 @@ export default async function handler(req, res) {
         ],
         generationConfig: {
           temperature: 0.2,
-          maxOutputTokens: 1500
+          maxOutputTokens: 3000,
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "OBJECT",
+            properties: {
+              ringkasan: { type: "STRING" },
+              rab: {
+                type: "ARRAY",
+                items: {
+                  type: "OBJECT",
+                  properties: {
+                    kategori: { type: "STRING" },
+                    uraian: { type: "STRING" },
+                    volume: { type: "NUMBER" },
+                    satuan: { type: "STRING" },
+                    hargaSatuan: { type: "NUMBER" }
+                  },
+                  required: ["uraian", "volume", "satuan", "hargaSatuan"]
+                }
+              },
+              material: {
+                type: "ARRAY",
+                items: {
+                  type: "OBJECT",
+                  properties: {
+                    nama: { type: "STRING" },
+                    jumlah: { type: "NUMBER" },
+                    satuan: { type: "STRING" },
+                    catatan: { type: "STRING" }
+                  },
+                  required: ["nama", "jumlah", "satuan"]
+                }
+              },
+              catatan: {
+                type: "ARRAY",
+                items: { type: "STRING" }
+              }
+            },
+            required: ["ringkasan", "rab", "material", "catatan"]
+          }
         }
       })
     });
@@ -83,13 +124,29 @@ export default async function handler(req, res) {
       });
     }
 
-    const text =
+    const rawText =
       data?.candidates?.[0]?.content?.parts
         ?.map((p) => p.text || "")
         .join("\n")
-        .trim() || "Tidak ada hasil teks yang dikembalikan oleh AI.";
+        .trim() || "";
 
-    return res.status(200).json({ result: text });
+    // Coba parsing JSON agar frontend bisa langsung render Tabel RAB & Material
+    let parsed = null;
+    try {
+      const cleaned = rawText
+        .replace(/^```json\s*/i, "")
+        .replace(/^```\s*/i, "")
+        .replace(/\s*```$/i, "")
+        .trim();
+      parsed = JSON.parse(cleaned);
+    } catch (_) {
+      parsed = null;
+    }
+
+    return res.status(200).json({
+      structured: parsed,
+      result: rawText || "Tidak ada hasil yang dikembalikan oleh AI."
+    });
   } catch (err) {
     return res.status(500).json({
       error: err.message || "Terjadi kesalahan di server."
