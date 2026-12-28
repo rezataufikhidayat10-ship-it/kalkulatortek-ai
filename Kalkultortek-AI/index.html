@@ -1,429 +1,87 @@
-<!DOCTYPE html>
-<html lang="id">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KalkulatorTek + AI — Estimator & Take-off Bangunan</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <style>
-    body { font-family: 'Inter', sans-serif; }
-    .canvas-wrap { position: relative; overflow: hidden; background: #0f172a; }
-    #tk-canvas { max-width: 100%; height: auto; display: block; cursor: crosshair; }
-    @media print { .no-print { display: none !important; } }
-  </style>
-</head>
-<body class="bg-slate-50 text-slate-800 min-h-screen">
+// api/analyze.js — Vercel Serverless Function
+// File ini berjalan di server Vercel, sehingga GEMINI_API_KEY aman dan tidak terlihat di browser.
 
-  <!-- Header -->
-  <header class="bg-slate-900 text-white shadow-md no-print">
-    <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 class="text-xl font-bold tracking-tight flex items-center gap-2">
-          🏗️ KalkulatorTek <span class="text-xs font-semibold bg-emerald-500 text-white px-2 py-0.5 rounded-full">+ Gemini AI</span>
-        </h1>
-        <p class="text-xs text-slate-300 mt-0.5">Ukur Gambar Denah (Take-off), Analisis AI, dan Estimasi Volume / BoQ</p>
-      </div>
-      <div class="flex gap-2">
-        <button onclick="switchTab('takeoff')" id="tab-takeoff" class="px-3.5 py-2 rounded-lg text-sm font-semibold bg-emerald-600 text-white transition">📐 Ukur & AI</button>
-        <button onclick="switchTab('boq')" id="tab-boq" class="px-3.5 py-2 rounded-lg text-sm font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 transition">📋 Daftar BoQ (<span id="boq-count">0</span>)</button>
-      </div>
-    </div>
-  </header>
+export default async function handler(req, res) {
+  // Hanya izinkan metode POST
+  if (req.method !== "POST") {
+    return res.status(405).json({ error: "Method not allowed. Gunakan POST." });
+  }
 
-  <!-- Toast Notification -->
-  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-slate-900 text-white text-sm px-4 py-3 rounded-xl shadow-xl border border-slate-700"></div>
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return res.status(500).json({
+      error: "GEMINI_API_KEY belum dipasang di Environment Variables Vercel."
+    });
+  }
 
-  <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
-
-    <!-- TAB 1: TAKE-OFF & AI -->
-    <section id="view-takeoff" class="space-y-6">
-
-      <!-- Card 1: Analisis AI -->
-      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-        <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
-          <div>
-            <h2 class="text-base font-bold text-slate-900">✨ Analisis Gambar Denah dengan AI (Server Vercel)</h2>
-            <p class="text-xs text-slate-500">Upload gambar denah di bawah, lalu klik tombol untuk mendapatkan pembacaan dimensi & daftar item pekerjaan.</p>
-          </div>
-          <button id="btn-tk-ai" onclick="tkAnalyzeWithAI()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-semibold shadow-sm transition">
-            ✨ Analisis Gambar dengan AI
-          </button>
-        </div>
-
-        <div id="tk-ai-status" class="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 mb-3">
-          Status: Menunggu gambar denah di-upload.
-        </div>
-
-        <pre id="tk-ai-result" class="hidden whitespace-pre-wrap font-sans text-sm bg-slate-50 border border-slate-200 rounded-xl p-4 text-slate-800 leading-relaxed max-h-96 overflow-y-auto"></pre>
-      </div>
-
-      <!-- Card 2: Upload & Kalibrasi / Ukur Manual -->
-      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <h2 class="text-base font-bold text-slate-900">📐 Kanvas Ukur Gambar Denah (Take-off)</h2>
-          <label class="cursor-pointer px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium transition">
-            📤 Upload Gambar Denah
-            <input type="file" accept="image/*" onchange="tkLoadImage(event)" class="hidden" />
-          </label>
-        </div>
-
-        <!-- Toolbar Mode -->
-        <div class="flex flex-wrap items-center gap-2 bg-slate-50 p-2 rounded-xl border border-slate-200">
-          <button onclick="tkSetMode('cal')" id="m-cal" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 text-white">1. Kalibrasi Skala</button>
-          <button onclick="tkSetMode('line')" id="m-line" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-700">2. Ukur Panjang (m)</button>
-          <button onclick="tkSetMode('area')" id="m-area" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-700">3. Ukur Luas (m²)</button>
-          <button onclick="tkResetPts()" class="ml-auto px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100">Reset Titik</button>
-        </div>
-
-        <!-- Input Kalibrasi & Tinggi -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
-          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Panjang Sebenarnya Kalibrasi (m)</label>
-            <input id="tk-cal-len" type="number" step="0.01" value="3" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white" />
-          </div>
-          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Tinggi Dinding / Tebal (m) — opsional</label>
-            <input id="tk-height" type="number" step="0.01" value="1" oninput="tkCalc()" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white" />
-          </div>
-          <div class="bg-slate-900 text-white p-3 rounded-xl flex flex-col justify-center">
-            <span class="text-xs text-slate-300">Skala Aktif</span>
-            <span id="tk-scale-info" class="text-sm font-bold">Belum dikalibrasi</span>
-          </div>
-        </div>
-
-        <!-- Canvas Area -->
-        <div class="canvas-wrap rounded-xl border border-slate-300 min-h-[260px] flex items-center justify-center">
-          <p id="tk-empty" class="text-slate-400 text-sm p-8 text-center">Belum ada gambar denah. Klik <b>Upload Gambar Denah</b> di kanan atas untuk memulai.</p>
-          <canvas id="tk-canvas" class="hidden"></canvas>
-        </div>
-
-        <!-- Ringkasan Hasil & Kirim ke BoQ -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
-            <div class="text-xs text-emerald-700 font-medium">Panjang / Keliling</div>
-            <div id="tk-res-len" class="text-lg font-bold text-emerald-900">0.00 m</div>
-          </div>
-          <div class="bg-blue-50 border border-blue-200 rounded-xl p-3">
-            <div class="text-xs text-blue-700 font-medium">Luas Area</div>
-            <div id="tk-res-area" class="text-lg font-bold text-blue-900">0.00 m²</div>
-          </div>
-          <div class="bg-slate-900 text-white rounded-xl p-3">
-            <div class="text-xs text-slate-300">Volume Siap Kirim</div>
-            <div id="tk-res-final" class="text-lg font-bold">0.00</div>
-            <div id="tk-res-final-sub" class="text-[11px] text-slate-400">Sesuai mode &amp; tinggi</div>
-          </div>
-        </div>
-
-        <div class="flex flex-wrap gap-2 items-center pt-1">
-          <input id="tk-boq-name" type="text" placeholder="Nama item pekerjaan (mis. Pasangan Dinding Bata)" class="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-          <select id="tk-boq-unit" class="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
-            <option value="m'">m' (Panjang)</option>
-            <option value="m²" selected>m² (Luas)</option>
-            <option value="m³">m³ (Volume)</option>
-          </select>
-          <button onclick="tkSendToBoq()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition">
-            + Kirim ke BoQ
-          </button>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 2: DAFTAR BOQ -->
-    <section id="view-boq" class="hidden space-y-4">
-      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
-        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <h2 class="text-base font-bold text-slate-900">📋 Rekapitulasi Bill of Quantities (BoQ)</h2>
-          <div class="flex gap-2 no-print">
-            <button onclick="window.print()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">🖨️ Cetak / PDF</button>
-            <button onclick="clearBoq()" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">Hapus Semua</button>
-          </div>
-        </div>
-
-        <div class="overflow-x-auto">
-          <table class="w-full text-sm text-left border-collapse">
-            <thead>
-              <tr class="bg-slate-100 text-slate-700">
-                <th class="p-3 rounded-tl-lg">No</th>
-                <th class="p-3">Uraian Pekerjaan</th>
-                <th class="p-3">Volume</th>
-                <th class="p-3">Satuan</th>
-                <th class="p-3 rounded-tr-lg no-print">Aksi</th>
-              </tr>
-            </thead>
-            <tbody id="boq-tbody" class="divide-y divide-slate-200"></tbody>
-          </table>
-        </div>
-        <p id="boq-empty" class="text-center text-sm text-slate-400 py-8">Belum ada item di BoQ. Ukur gambar lalu klik <b>+ Kirim ke BoQ</b>.</p>
-      </div>
-    </section>
-  </main>
-
-  <script>
-    const state = {
-      boq: JSON.parse(localStorage.getItem("kalkulatortek_boq") || "[]")
-    };
-
-    const tk = {
-      img: null,
-      rawBase64: "",
-      rawMime: "",
-      mode: "cal",
-      pxPerMeter: 0,
-      calPts: [],
-      linePts: [],
-      areaPts: []
-    };
-
-    const canvas = document.getElementById("tk-canvas");
-    const ctx = canvas.getContext("2d");
-
-    function toast(msg) {
-      const el = document.getElementById("toast");
-      el.textContent = msg;
-      el.classList.remove("hidden");
-      clearTimeout(toast._t);
-      toast._t = setTimeout(() => el.classList.add("hidden"), 3000);
+  try {
+    const { imageBase64, mimeType, prompt } = req.body || {};
+    if (!imageBase64 || !mimeType) {
+      return res.status(400).json({ error: "Data file (imageBase64 & mimeType) wajib dikirim." });
     }
 
-    function switchTab(tab) {
-      document.getElementById("view-takeoff").classList.toggle("hidden", tab !== "takeoff");
-      document.getElementById("view-boq").classList.toggle("hidden", tab !== "boq");
-      document.getElementById("tab-takeoff").className =
-        tab === "takeoff"
-          ? "px-3.5 py-2 rounded-lg text-sm font-semibold bg-emerald-600 text-white transition"
-          : "px-3.5 py-2 rounded-lg text-sm font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 transition";
-      document.getElementById("tab-boq").className =
-        tab === "boq"
-          ? "px-3.5 py-2 rounded-lg text-sm font-semibold bg-emerald-600 text-white transition"
-          : "px-3.5 py-2 rounded-lg text-sm font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 transition";
-    }
-
-    function tkLoadImage(e) {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        const dataUrl = String(reader.result || "");
-        const parts = dataUrl.split(",");
-        tk.rawMime = file.type || "image/png";
-        tk.rawBase64 = parts[1] || "";
-
-        const img = new Image();
-        img.onload = () => {
-          tk.img = img;
-          canvas.width = img.width;
-          canvas.height = img.height;
-          document.getElementById("tk-empty").classList.add("hidden");
-          canvas.classList.remove("hidden");
-          tkResetPts();
-          document.getElementById("tk-ai-status").textContent =
-            "Gambar siap! Klik tombol ✨ Analisis Gambar dengan AI atau kalibrasi skala di kanvas.";
-          toast("Gambar denah berhasil dimuat!");
-        };
-        img.src = dataUrl;
-      };
-      reader.readAsDataURL(file);
-    }
-
-    function tkSetMode(mode) {
-      tk.mode = mode;
-      ["cal", "line", "area"].forEach((m) => {
-        const btn = document.getElementById("m-" + m);
-        btn.className =
-          m === mode
-            ? "px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 text-white"
-            : "px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-700";
+    const allowed = [
+      "image/png",
+      "image/jpeg",
+      "image/jpg",
+      "image/webp",
+      "image/gif",
+      "application/pdf"
+    ];
+    if (!allowed.includes(mimeType)) {
+      return res.status(400).json({
+        error: `Format ${mimeType} belum didukung. Gunakan JPG, PNG, WEBP, atau PDF.`
       });
-      tkCalc();
     }
 
-    function tkResetPts() {
-      tk.calPts = [];
-      tk.linePts = [];
-      tk.areaPts = [];
-      tkDraw();
-      tkCalc();
-    }
+    const defaultPrompt =
+      "Kamu adalah quantity surveyor / estimator bangunan berpengalaman di Indonesia. " +
+      "Analisis gambar denah / gambar kerja ini. Tuliskan secara ringkas dan terstruktur:\n" +
+      "1. Perkiraan dimensi / ruangan yang terbaca di gambar (sebutkan jika skala atau angka kurang jelas).\n" +
+      "2. Daftar item pekerjaan utama rumah tinggal yang relevan (tanah/pondasi, beton/struktur, dinding, atap, plafon, lantai/keramik, pintu/jendela, cat, elektrikal, plumbing).\n" +
+      "3. Catatan asumsi & hal yang wajib diverifikasi manual sebelum order material.\n" +
+      "Gunakan bahasa Indonesia yang jelas.";
 
-    canvas.addEventListener("click", (ev) => {
-      if (!tk.img) return;
-      const rect = canvas.getBoundingClientRect();
-      const x = ((ev.clientX - rect.left) / rect.width) * canvas.width;
-      const y = ((ev.clientY - rect.top) / rect.height) * canvas.height;
+    const endpoint =
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-      if (tk.mode === "cal") {
-        if (tk.calPts.length >= 2) tk.calPts = [];
-        tk.calPts.push({ x, y });
-        if (tk.calPts.length === 2) {
-          const distPx = Math.hypot(tk.calPts[1].x - tk.calPts[0].x, tk.calPts[1].y - tk.calPts[0].y);
-          const realLen = parseFloat(document.getElementById("tk-cal-len").value) || 0;
-          if (realLen > 0) {
-            tk.pxPerMeter = distPx / realLen;
-            document.getElementById("tk-scale-info").textContent = tk.pxPerMeter.toFixed(1) + " px / meter";
-            toast("Skala berhasil dikalibrasi!");
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              { text: prompt || defaultPrompt },
+              {
+                inline_data: {
+                  mime_type: mimeType,
+                  data: imageBase64
+                }
+              }
+            ]
           }
+        ],
+        generationConfig: {
+          temperature: 0.2,
+          maxOutputTokens: 1500
         }
-      } else if (tk.mode === "line") {
-        tk.linePts.push({ x, y });
-      } else if (tk.mode === "area") {
-        tk.areaPts.push({ x, y });
-      }
-      tkDraw();
-      tkCalc();
+      })
     });
 
-    function tkDraw() {
-      if (!tk.img) return;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(tk.img, 0, 0);
-
-      const drawPoly = (pts, color, close = false) => {
-        if (!pts.length) return;
-        ctx.strokeStyle = color;
-        ctx.fillStyle = color;
-        ctx.lineWidth = Math.max(2, canvas.width / 400);
-        ctx.beginPath();
-        pts.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-        if (close && pts.length > 2) {
-          ctx.closePath();
-          ctx.globalAlpha = 0.2;
-          ctx.fill();
-          ctx.globalAlpha = 1;
-        }
-        ctx.stroke();
-        pts.forEach((p) => {
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, Math.max(4, canvas.width / 220), 0, Math.PI * 2);
-          ctx.fill();
-        });
-      };
-
-      drawPoly(tk.calPts, "#f59e0b", false);
-      drawPoly(tk.linePts, "#10b981", false);
-      drawPoly(tk.areaPts, "#3b82f6", true);
-    }
-
-    function tkCalc() {
-      const h = parseFloat(document.getElementById("tk-height").value) || 1;
-      let lenM = 0;
-      let areaM2 = 0;
-
-      if (tk.pxPerMeter > 0) {
-        for (let i = 1; i < tk.linePts.length; i++) {
-          lenM += Math.hypot(tk.linePts[i].x - tk.linePts[i - 1].x, tk.linePts[i].y - tk.linePts[i - 1].y) / tk.pxPerMeter;
-        }
-        if (tk.areaPts.length >= 3) {
-          let sum = 0;
-          for (let i = 0; i < tk.areaPts.length; i++) {
-            const p1 = tk.areaPts[i];
-            const p2 = tk.areaPts[(i + 1) % tk.areaPts.length];
-            sum += p1.x * p2.y - p2.x * p1.y;
-          }
-          areaM2 = Math.abs(sum / 2) / (tk.pxPerMeter * tk.pxPerMeter);
-        }
-      }
-
-      document.getElementById("tk-res-len").textContent = lenM.toFixed(2) + " m";
-      document.getElementById("tk-res-area").textContent = areaM2.toFixed(2) + " m²";
-
-      let finalVal = 0;
-      if (tk.mode === "line") finalVal = lenM * h;
-      else if (tk.mode === "area") finalVal = areaM2 * h;
-      document.getElementById("tk-res-final").textContent = finalVal.toFixed(2);
-    }
-
-    function tkSendToBoq() {
-      const name = document.getElementById("tk-boq-name").value.trim() || "Item Pekerjaan";
-      const unit = document.getElementById("tk-boq-unit").value;
-      const vol = parseFloat(document.getElementById("tk-res-final").textContent) || 0;
-      if (vol <= 0) {
-        toast("Volume masih 0. Kalibrasi skala dan ukur dulu!");
-        return;
-      }
-      state.boq.push({ id: Date.now(), name, vol, unit });
-      localStorage.setItem("kalkulatortek_boq", JSON.stringify(state.boq));
-      renderBoq();
-      document.getElementById("tk-boq-name").value = "";
-      toast(`Berhasil kirim ${vol.toFixed(2)} ${unit} ke BoQ!`);
-    }
-
-    function renderBoq() {
-      const tbody = document.getElementById("boq-tbody");
-      const empty = document.getElementById("boq-empty");
-      document.getElementById("boq-count").textContent = state.boq.length;
-      tbody.innerHTML = "";
-      if (!state.boq.length) {
-        empty.classList.remove("hidden");
-        return;
-      }
-      empty.classList.add("hidden");
-      state.boq.forEach((row, i) => {
-        const tr = document.createElement("tr");
-        tr.innerHTML = `
-          <td class="p-3">${i + 1}</td>
-          <td class="p-3 font-medium">${row.name}</td>
-          <td class="p-3 font-bold">${Number(row.vol).toFixed(2)}</td>
-          <td class="p-3">${row.unit}</td>
-          <td class="p-3 no-print"><button onclick="delBoq(${row.id})" class="text-rose-600 hover:underline text-xs font-semibold">Hapus</button></td>
-        `;
-        tbody.appendChild(tr);
+    const data = await response.json();
+    if (!response.ok) {
+      return res.status(response.status).json({
+        error: data?.error?.message || "Gagal memanggil Gemini API."
       });
     }
 
-    function delBoq(id) {
-      state.boq = state.boq.filter((r) => r.id !== id);
-      localStorage.setItem("kalkulatortek_boq", JSON.stringify(state.boq));
-      renderBoq();
-    }
+    const text =
+      data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("\n").trim() ||
+      "Tidak ada hasil teks yang dikembalikan oleh AI.";
 
-    function clearBoq() {
-      state.boq = [];
-      localStorage.setItem("kalkulatortek_boq", JSON.stringify(state.boq));
-      renderBoq();
-    }
-
-    async function tkAnalyzeWithAI() {
-      const statusEl = document.getElementById("tk-ai-status");
-      const resEl = document.getElementById("tk-ai-result");
-      const btn = document.getElementById("btn-tk-ai");
-
-      if (!tk.rawBase64) {
-        toast("Upload gambar denah terlebih dahulu!");
-        return;
-      }
-
-      btn.disabled = true;
-      btn.textContent = "⏳ Menganalisis...";
-      statusEl.textContent = "Mengirim gambar ke server /api/analyze (Gemini AI)...";
-      resEl.classList.add("hidden");
-
-      try {
-        const resp = await fetch("/api/analyze", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            imageBase64: tk.rawBase64,
-            mimeType: tk.rawMime
-          })
-        });
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data.error || "Gagal menghubungi server AI.");
-        resEl.textContent = data.result || "Tidak ada hasil.";
-        resEl.classList.remove("hidden");
-        statusEl.textContent = "Selesai! Hasil AI bersifat estimasi awal — tetap verifikasi dimensi & skala sebelum order material.";
-        toast("Analisis AI selesai!");
-      } catch (err) {
-        statusEl.textContent = "Gagal: " + err.message + " (Pastikan GEMINI_API_KEY sudah diisi di Vercel.)";
-        toast("Analisis AI gagal");
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "✨ Analisis Gambar dengan AI";
-      }
-    }
-
-    renderBoq();
-  </script>
-</body>
-</html>
+    return res.status(200).json({ result: text });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || "Terjadi kesalahan di server." });
+  }
+}
