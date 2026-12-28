@@ -1,89 +1,87 @@
-<!-- ... existing code ... -->
-        <div class="stat-box navy"><div class="stat-label">Volume Siap Kirim</div><div class="stat-val" id="tk-res-final">0</div><div class="stat-sub" id="tk-res-final-sub">Sesuai mode &amp; tinggi</div></div>
-      </div>
-    </div>
+// api/analyze.js — Vercel Serverless Function
+// File ini berjalan di server Vercel, sehingga GEMINI_API_KEY aman dan tidak terlihat di browser.
 
-    <div class="card">
-      <div class="card-h">
-        <h2>✨ Analisis Gambar Denah dengan AI (Server Vercel)</h2>
-        <button class="btn btn-primary btn-sm" id="btn-tk-ai" onclick="tkAnalyzeWithAI()">✨ Analisis Gambar dengan AI</button>
-      </div>
-      <div id="tk-ai-status" style="font-size:12.5px;color:var(--muted);margin-bottom:8px">
-        Upload gambar denah di atas, lalu klik <b>Analisis Gambar dengan AI</b> untuk mendapatkan pembacaan dimensi, daftar item pekerjaan, dan catatan verifikasi.
-      </div>
-      <pre id="tk-ai-result" style="display:none;white-space:pre-wrap;font-family:inherit;font-size:13px;background:#F8FAFC;border:1px solid var(--border);border-radius:8px;padding:12px;color:var(--text);line-height:1.5"></pre>
-    </div>
-
-    <div class="card">
-<!-- ... existing code ... -->
-  tk.img = null;
-  // ... existing code ...
-const tk = {
-  img: null,
-  rawBase64: "",
-  rawMime: "",
-  mode: "cal",
-  pxPerMeter: 0,
-  calPts: [],
-  linePts: [],
-  areaPts: [],
-  markPts: []
-};
-// ... existing code ...
-function tkLoadImage(e) {
-  const file = e.target.files[0]; if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    const dataUrl = String(reader.result || "");
-    const parts = dataUrl.split(",");
-    tk.rawMime = file.type || "image/png";
-    tk.rawBase64 = parts[1] || "";
-    const img = new Image();
-    img.onload = () => {
-// ... existing code ...
-  state.boq.push({ uid:"b"+Date.now(), itemId, vol:Number(vol.toFixed(3)), note });
-  saveState(); renderBoq();
-  toast(`Berhasil kirim ${fmt(vol,2)} ke BoQ!`);
-}
-
-async function tkAnalyzeWithAI() {
-  const statusEl = document.getElementById("tk-ai-status");
-  const resEl = document.getElementById("tk-ai-result");
-  const btn = document.getElementById("btn-tk-ai");
-
-  if (!tk.rawBase64) {
-    toast("Upload gambar denah terlebih dahulu!");
-    return;
+export default async function handler(req, res) {
+  // Hanya izinkan metode POST
+  if (req.method !== "POST") {
+    return res.status(405).json({ error: "Method not allowed. Gunakan POST." });
   }
 
-  btn.disabled = true;
-  btn.textContent = "⏳ Menganalisis...";
-  statusEl.textContent = "Mengirim gambar ke server /api/analyze (Gemini AI)...";
-  resEl.style.display = "none";
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return res.status(500).json({
+      error: "GEMINI_API_KEY belum dipasang di Environment Variables Vercel."
+    });
+  }
 
   try {
-    const resp = await fetch("/api/analyze", {
+    const { imageBase64, mimeType, prompt } = req.body || {};
+    if (!imageBase64 || !mimeType) {
+      return res.status(400).json({ error: "Data file (imageBase64 & mimeType) wajib dikirim." });
+    }
+
+    const allowed = [
+      "image/png",
+      "image/jpeg",
+      "image/jpg",
+      "image/webp",
+      "image/gif",
+      "application/pdf"
+    ];
+    if (!allowed.includes(mimeType)) {
+      return res.status(400).json({
+        error: `Format ${mimeType} belum didukung. Gunakan JPG, PNG, WEBP, atau PDF.`
+      });
+    }
+
+    const defaultPrompt =
+      "Kamu adalah quantity surveyor / estimator bangunan berpengalaman di Indonesia. " +
+      "Analisis gambar denah / gambar kerja ini. Tuliskan secara ringkas dan terstruktur:\n" +
+      "1. Perkiraan dimensi / ruangan yang terbaca di gambar (sebutkan jika skala atau angka kurang jelas).\n" +
+      "2. Daftar item pekerjaan utama rumah tinggal yang relevan (tanah/pondasi, beton/struktur, dinding, atap, plafon, lantai/keramik, pintu/jendela, cat, elektrikal, plumbing).\n" +
+      "3. Catatan asumsi & hal yang wajib diverifikasi manual sebelum order material.\n" +
+      "Gunakan bahasa Indonesia yang jelas.";
+
+    const endpoint =
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+    const response = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        imageBase64: tk.rawBase64,
-        mimeType: tk.rawMime
+        contents: [
+          {
+            parts: [
+              { text: prompt || defaultPrompt },
+              {
+                inline_data: {
+                  mime_type: mimeType,
+                  data: imageBase64
+                }
+              }
+            ]
+          }
+        ],
+        generationConfig: {
+          temperature: 0.2,
+          maxOutputTokens: 1500
+        }
       })
     });
-    const data = await resp.json();
-    if (!resp.ok) throw new Error(data.error || "Gagal menghubungi server AI.");
-    resEl.textContent = data.result || "Tidak ada hasil.";
-    resEl.style.display = "block";
-    statusEl.textContent = "Selesai! Hasil AI bersifat estimasi awal — tetap verifikasi dimensi & skala sebelum order material.";
-    toast("Analisis AI selesai!");
+
+    const data = await response.json();
+    if (!response.ok) {
+      return res.status(response.status).json({
+        error: data?.error?.message || "Gagal memanggil Gemini API."
+      });
+    }
+
+    const text =
+      data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("\n").trim() ||
+      "Tidak ada hasil teks yang dikembalikan oleh AI.";
+
+    return res.status(200).json({ result: text });
   } catch (err) {
-    statusEl.textContent = "Gagal: " + err.message + " (Pastikan aplikasi sudah di-deploy ke Vercel dan GEMINI_API_KEY sudah diisi.)";
-    toast("Analisis AI gagal");
-  } finally {
-    btn.disabled = false;
-    btn.textContent = "✨ Analisis Gambar dengan AI";
+    return res.status(500).json({ error: err.message || "Terjadi kesalahan di server." });
   }
 }
-
-// ---- INIT ----
-<!-- ... existing code ... -->
