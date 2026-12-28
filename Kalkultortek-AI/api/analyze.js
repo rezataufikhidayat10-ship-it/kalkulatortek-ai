@@ -2,7 +2,6 @@
 // File ini berjalan di server Vercel sehingga GEMINI_API_KEY aman di backend.
 
 export default async function handler(req, res) {
-  // Hanya izinkan metode POST
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed. Gunakan POST." });
   }
@@ -23,7 +22,6 @@ export default async function handler(req, res) {
       });
     }
 
-    // Validasi tipe file yang didukung (Gambar & PDF)
     const allowed = [
       "image/png",
       "image/jpeg",
@@ -41,15 +39,14 @@ export default async function handler(req, res) {
 
     const defaultPrompt =
       "Kamu adalah Quantity Surveyor / Estimator bangunan berpengalaman di Indonesia. " +
-      "Analisis gambar kerja / denah ini secara teliti (baca dimensi, anotasi, spesifikasi material). " +
-      "Buat estimasi awal lengkap berupa JSON dengan struktur:\n" +
+      "Analisis gambar kerja / denah ini secara teliti (baca dimensi, anotasi, dan spesifikasi material). " +
+      "Keluarkan hasil berupa JSON dengan struktur:\n" +
       "- ringkasan: penjelasan singkat proyek & dimensi utama yang terbaca.\n" +
-      "- rab: array item pekerjaan (maksimal 15 item paling relevan), masing-masing berisi: kategori, uraian, volume (angka), satuan (m', m², m³, kg, bh, ls), hargaSatuan (estimasi wajar Rupiah di Indonesia, angka bulat).\n" +
-      "- material: array estimasi kebutuhan material utama, masing-masing berisi: nama, jumlah (angka), satuan (sak, m³, btg, lbr, kg, bh, roll), catatan.\n" +
+      "- rab: array item pekerjaan utama untuk estimasi RAB (maksimal 20 item), masing-masing berisi: kategori (mis. Struktur/Arsitektur/Pondasi), uraian, volume (angka), satuan (m³, m², m', kg, titik, ls), hargaSatuan (angka perkiraan wajar Rupiah di Indonesia).\n" +
+      "- material: array estimasi kebutuhan material utama (maksimal 20 item paling relevan), masing-masing berisi: nama, jumlah (angka), satuan (sak, m³, m², m', btg, lbr, kg, bh, roll), catatan (spesifikasi/asumsi singkat).\n" +
       "- catatan: array string hal-hal penting yang wajib diverifikasi manual di lapangan sebelum order material.\n" +
       "Gunakan bahasa Indonesia yang jelas. Jangan gunakan simbol LaTeX seperti $\\emptyset$ atau $\\pm$. Gunakan simbol biasa seperti Ø atau ±.";
 
-    // Menggunakan model terbaru: gemini-3.5-flash-lite dengan Structured JSON Output
     const endpoint =
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`;
 
@@ -72,7 +69,7 @@ export default async function handler(req, res) {
         ],
         generationConfig: {
           temperature: 0.2,
-          maxOutputTokens: 3000,
+          maxOutputTokens: 3500,
           responseMimeType: "application/json",
           responseSchema: {
             type: "OBJECT",
@@ -130,7 +127,6 @@ export default async function handler(req, res) {
         .join("\n")
         .trim() || "";
 
-    // Coba parsing JSON agar frontend bisa langsung render Tabel RAB & Material
     let parsed = null;
     try {
       const cleaned = rawText
