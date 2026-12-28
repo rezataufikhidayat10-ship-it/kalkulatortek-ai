@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KalkulatorTek + AI — Estimator & Take-off Bangunan</title>
+  <title>KalkulatorTek + AI — Estimator Material &amp; RAB</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
@@ -24,11 +25,11 @@
         <h1 class="text-xl font-bold tracking-tight flex items-center gap-2">
           🏗️ KalkulatorTek <span class="text-xs font-semibold bg-emerald-500 text-white px-2 py-0.5 rounded-full">+ Gemini AI</span>
         </h1>
-        <p class="text-xs text-slate-300 mt-0.5">Ukur Gambar Denah (Take-off), Analisis AI, dan Estimasi Volume / BoQ</p>
+        <p class="text-xs text-slate-300 mt-0.5">Ukur Denah, Analisis AI, Kebutuhan Material, RAB &amp; Export Excel</p>
       </div>
       <div class="flex gap-2">
-        <button onclick="switchTab('takeoff')" id="tab-takeoff" class="px-3.5 py-2 rounded-lg text-sm font-semibold bg-emerald-600 text-white transition">📐 Ukur & AI</button>
-        <button onclick="switchTab('boq')" id="tab-boq" class="px-3.5 py-2 rounded-lg text-sm font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 transition">📋 Daftar BoQ (<span id="boq-count">0</span>)</button>
+        <button onclick="switchTab('takeoff')" id="tab-takeoff" class="px-3.5 py-2 rounded-lg text-sm font-semibold bg-emerald-600 text-white transition">📐 Analisis &amp; Ukur</button>
+        <button onclick="switchTab('boq')" id="tab-boq" class="px-3.5 py-2 rounded-lg text-sm font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 transition">💰 Rekap RAB (<span id="boq-count">0</span>)</button>
       </div>
     </div>
   </header>
@@ -38,7 +39,7 @@
 
   <main class="max-w-6xl mx-auto px-4 py-6 space-y-6">
 
-    <!-- TAB 1: TAKE-OFF & AI -->
+    <!-- TAB 1: ANALISIS AI & TAKE-OFF -->
     <section id="view-takeoff" class="space-y-6">
 
       <!-- Card 1: Analisis AI -->
@@ -46,30 +47,54 @@
         <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
           <div>
             <h2 class="text-base font-bold text-slate-900">✨ Analisis Gambar Denah dengan AI (Server Vercel)</h2>
-            <p class="text-xs text-slate-500">Upload gambar denah di bawah, lalu klik tombol untuk mendapatkan pembacaan dimensi & daftar item pekerjaan.</p>
+            <p class="text-xs text-slate-500">Upload file JPG/PNG/PDF di bawah, lalu klik tombol untuk menghitung kebutuhan material &amp; estimasi RAB otomatis.</p>
           </div>
-          <button id="btn-tk-ai" onclick="tkAnalyzeWithAI()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-semibold shadow-sm transition">
-            ✨ Analisis Gambar dengan AI
-          </button>
+          <div class="flex flex-wrap gap-2">
+            <button id="btn-export-ai-xlsx" onclick="exportAiToExcel()" class="hidden px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition">
+              📊 Unduh Excel (.xlsx)
+            </button>
+            <button id="btn-tk-ai" onclick="tkAnalyzeWithAI()" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-sm font-semibold shadow-sm transition">
+              ✨ Analisis Gambar dengan AI
+            </button>
+          </div>
         </div>
 
         <div id="tk-ai-status" class="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 mb-3">
-          Status: Menunggu gambar denah di-upload.
+          Status: Menunggu gambar denah atau PDF di-upload.
         </div>
 
-        <!-- Hasil Terstruktur AI: Ringkasan, RAB, Material & Catatan -->
+        <!-- Hasil Terstruktur AI -->
         <div id="tk-ai-structured" class="hidden space-y-5 mt-4">
           <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-4">
             <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-800 mb-1">Ringkasan Gambar &amp; Dimensi</h3>
             <p id="ai-ringkasan" class="text-sm text-indigo-950 leading-relaxed"></p>
           </div>
 
-          <!-- Tabel Estimasi RAB dari AI -->
+          <!-- Tabel Kebutuhan Material -->
+          <div>
+            <h3 class="text-sm font-bold text-slate-900 mb-2">🧱 Estimasi Kebutuhan Material</h3>
+            <div class="overflow-x-auto border border-slate-200 rounded-xl">
+              <table class="w-full text-xs sm:text-sm text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-800 text-white">
+                    <th class="p-2.5">No</th>
+                    <th class="p-2.5">Nama Material</th>
+                    <th class="p-2.5 text-right">Jumlah</th>
+                    <th class="p-2.5">Satuan</th>
+                    <th class="p-2.5">Catatan</th>
+                  </tr>
+                </thead>
+                <tbody id="ai-mat-tbody" class="divide-y divide-slate-200 bg-white"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Tabel Estimasi RAB -->
           <div>
             <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
               <h3 class="text-sm font-bold text-slate-900">💰 Estimasi Rencana Anggaran Biaya (RAB)</h3>
               <button onclick="importAiToBoq()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
-                + Kirim Semua ke Tab BoQ / RAB
+                + Kirim Semua ke Tab Rekap RAB
               </button>
             </div>
             <div class="overflow-x-auto border border-slate-200 rounded-xl">
@@ -86,30 +111,11 @@
                 </thead>
                 <tbody id="ai-rab-tbody" class="divide-y divide-slate-200 bg-white"></tbody>
                 <tfoot>
-                  <tr class="bg-emerald-50 font-bold text-emerald-950">
-                    <td colspan="5" class="p-3 text-right">Total Estimasi RAB</td>
-                    <td id="ai-rab-total" class="p-3 text-right">Rp 0</td>
+                  <tr class="bg-slate-100 font-bold text-slate-900">
+                    <td colspan="5" class="p-2.5 text-right">TOTAL ESTIMASI RAB</td>
+                    <td id="ai-rab-total" class="p-2.5 text-right text-emerald-700">Rp 0</td>
                   </tr>
                 </tfoot>
-              </table>
-            </div>
-          </div>
-
-          <!-- Tabel Estimasi Kebutuhan Material -->
-          <div>
-            <h3 class="text-sm font-bold text-slate-900 mb-2">🧱 Estimasi Kebutuhan Material</h3>
-            <div class="overflow-x-auto border border-slate-200 rounded-xl">
-              <table class="w-full text-xs sm:text-sm text-left border-collapse">
-                <thead>
-                  <tr class="bg-slate-100 text-slate-700">
-                    <th class="p-2.5">No</th>
-                    <th class="p-2.5">Nama Material</th>
-                    <th class="p-2.5 text-right">Jumlah</th>
-                    <th class="p-2.5">Satuan</th>
-                    <th class="p-2.5">Catatan</th>
-                  </tr>
-                </thead>
-                <tbody id="ai-mat-tbody" class="divide-y divide-slate-200 bg-white"></tbody>
               </table>
             </div>
           </div>
@@ -124,7 +130,7 @@
         <pre id="tk-ai-result" class="hidden whitespace-pre-wrap font-sans text-sm bg-slate-50 border border-slate-200 rounded-xl p-4 text-slate-800 leading-relaxed max-h-96 overflow-y-auto"></pre>
       </div>
 
-      <!-- Card 2: Upload & Kalibrasi / Ukur Manual -->
+      <!-- Card 2: Upload & Kanvas Ukur Manual -->
       <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -145,7 +151,6 @@
           <button onclick="tkResetPts()" class="ml-auto px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100">Reset Titik</button>
         </div>
 
-        <!-- Input Kalibrasi & Tinggi -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
           <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
             <label class="block text-xs font-semibold text-slate-600 mb-1">Panjang Sebenarnya Kalibrasi (m)</label>
@@ -161,13 +166,11 @@
           </div>
         </div>
 
-        <!-- Canvas Area -->
         <div class="canvas-wrap rounded-xl border border-slate-300 min-h-[260px] flex items-center justify-center">
           <p id="tk-empty" class="text-slate-400 text-sm p-8 text-center">Belum ada file denah. Klik <b>Upload File (JPG/PNG/PDF/DWG)</b> di kanan atas untuk memulai.</p>
           <canvas id="tk-canvas" class="hidden"></canvas>
         </div>
 
-        <!-- Ringkasan Hasil & Kirim ke BoQ -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
             <div class="text-xs text-emerald-700 font-medium">Panjang / Keliling</div>
@@ -192,18 +195,19 @@
             <option value="m³">m³ (Volume)</option>
           </select>
           <button onclick="tkSendToBoq()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition">
-            + Kirim ke BoQ
+            + Kirim ke RAB
           </button>
         </div>
       </div>
     </section>
 
-    <!-- TAB 2: DAFTAR BOQ -->
+    <!-- TAB 2: REKAP RAB -->
     <section id="view-boq" class="hidden space-y-4">
       <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <h2 class="text-base font-bold text-slate-900">📋 Rekapitulasi Bill of Quantities (BoQ) &amp; RAB</h2>
-          <div class="flex gap-2 no-print">
+          <h2 class="text-base font-bold text-slate-900">📋 Rekapitulasi RAB &amp; Daftar Material</h2>
+          <div class="flex flex-wrap gap-2 no-print">
+            <button onclick="exportBoqToExcel()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold">📊 Unduh Excel (.xlsx)</button>
             <button onclick="window.print()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold">🖨️ Cetak / PDF</button>
             <button onclick="clearBoq()" class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">Hapus Semua</button>
           </div>
@@ -224,26 +228,29 @@
             </thead>
             <tbody id="boq-tbody" class="divide-y divide-slate-200"></tbody>
             <tfoot id="boq-tfoot" class="hidden">
-              <tr class="bg-emerald-50 font-bold text-emerald-950">
-                <td colspan="5" class="p-3 text-right">Grand Total RAB</td>
-                <td id="boq-grand-total" class="p-3 text-right">Rp 0</td>
+              <tr class="bg-slate-900 text-white font-bold">
+                <td colspan="5" class="p-3 text-right">TOTAL KESELURUHAN RAB</td>
+                <td id="boq-grand-total" class="p-3 text-right text-emerald-400">Rp 0</td>
                 <td class="no-print"></td>
               </tr>
             </tfoot>
           </table>
         </div>
-        <p id="boq-empty" class="text-center text-sm text-slate-400 py-8">Belum ada item di BoQ/RAB. Ukur gambar atau gunakan <b>Analisis AI</b> lalu kirim ke sini.</p>
+        <p id="boq-empty" class="text-center text-sm text-slate-400 py-8">Belum ada item RAB. Upload gambar lalu gunakan <b>Analisis AI</b> atau ukur di kanvas.</p>
       </div>
     </section>
   </main>
 
   <script>
+    const fmtRp = (n) => "Rp " + Math.round(Number(n) || 0).toLocaleString("id-ID");
+
     const state = {
       boq: JSON.parse(localStorage.getItem("kalkulatortek_boq") || "[]"),
-      lastAiRab: []
+      lastAiRab: [],
+      lastAiMaterial: [],
+      lastAiSummary: "",
+      lastAiNotes: []
     };
-
-    const fmtRp = (n) => "Rp " + Math.round(Number(n) || 0).toLocaleString("id-ID");
 
     const tk = {
       img: null,
@@ -256,11 +263,6 @@
       linePts: [],
       areaPts: []
     };
-
-    if (window.pdfjsLib) {
-      pdfjsLib.GlobalWorkerOptions.workerSrc =
-        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-    }
 
     const canvas = document.getElementById("tk-canvas");
     const ctx = canvas.getContext("2d");
@@ -293,12 +295,11 @@
       const ext = name.split(".").pop().toLowerCase();
       tk.fileName = name;
 
-      // Penanganan file DWG / DXF (AutoCAD)
       if (ext === "dwg" || ext === "dxf") {
         tk.rawBase64 = "";
         tk.rawMime = "";
         document.getElementById("tk-ai-status").textContent =
-          `File "${name}" (${ext.toUpperCase()}) terdeteksi. Browser & AI belum bisa membaca format biner ${ext.toUpperCase()} secara langsung — silakan Plot/Export ke PDF atau JPG/PNG dari AutoCAD terlebih dahulu, lalu upload kembali.`;
+          `File "${name}" (${ext.toUpperCase()}) terdeteksi. Silakan Plot/Export ke PDF atau JPG/PNG dari AutoCAD terlebih dahulu.`;
         toast("Ekspor DWG ke PDF/JPG terlebih dahulu");
         return;
       }
@@ -309,42 +310,41 @@
         const parts = dataUrl.split(",");
         tk.rawBase64 = parts[1] || "";
 
-        // Penanganan file PDF
-        if (file.type === "application/pdf" || ext === "pdf") {
+        if (ext === "pdf" || file.type === "application/pdf") {
           tk.rawMime = "application/pdf";
-          document.getElementById("tk-ai-status").textContent =
-            `PDF "${name}" dimuat! Merender halaman 1 ke kanvas...`;
           try {
-            const pdfData = atob(tk.rawBase64);
-            const uint8 = new Uint8Array(pdfData.length);
-            for (let i = 0; i < pdfData.length; i++) uint8[i] = pdfData.charCodeAt(i);
-            const pdf = await pdfjsLib.getDocument({ data: uint8 }).promise;
-            const page = await pdf.getPage(1);
-            const viewport = page.getViewport({ scale: 1.5 });
-            canvas.width = viewport.width;
-            canvas.height = viewport.height;
-            await page.render({ canvasContext: ctx, viewport }).promise;
-
-            const snap = new Image();
-            snap.onload = () => {
-              tk.img = snap;
-              document.getElementById("tk-empty").classList.add("hidden");
-              canvas.classList.remove("hidden");
-              tkResetPts();
-              document.getElementById("tk-ai-status").textContent =
-                `PDF "${name}" siap! Klik ✨ Analisis Gambar dengan AI atau kalibrasi skala di kanvas.`;
-              toast("PDF berhasil dimuat ke kanvas!");
-            };
-            snap.src = canvas.toDataURL("image/png");
+            if (window.pdfjsLib) {
+              pdfjsLib.GlobalWorkerOptions.workerSrc =
+                "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+              const pdfData = atob(tk.rawBase64);
+              const pdf = await pdfjsLib.getDocument({ data: pdfData }).promise;
+              const page = await pdf.getPage(1);
+              const viewport = page.getViewport({ scale: 1.5 });
+              canvas.width = viewport.width;
+              canvas.height = viewport.height;
+              await page.render({ canvasContext: ctx, viewport }).promise;
+              const img = new Image();
+              img.onload = () => {
+                tk.img = img;
+                document.getElementById("tk-empty").classList.add("hidden");
+                canvas.classList.remove("hidden");
+                tkResetPts();
+              };
+              img.src = canvas.toDataURL("image/png");
+            }
+            document.getElementById("tk-ai-status").textContent =
+              `PDF "${name}" diterima. Otomatis menganalisis kebutuhan material & RAB...`;
+            toast("PDF dimuat! Memulai analisis otomatis...");
+            tkAnalyzeWithAI();
           } catch (err) {
             document.getElementById("tk-ai-status").textContent =
-              `PDF "${name}" siap dikirim ke AI (pratinjau kanvas gagal: ${err.message}).`;
-            toast("PDF siap dianalisis AI");
+              `PDF "${name}" diterima. Otomatis mengirim ke AI...`;
+            toast("Memulai analisis PDF otomatis...");
+            tkAnalyzeWithAI();
           }
           return;
         }
 
-        // Penanganan file Gambar (JPG, PNG, WEBP, dll.)
         tk.rawMime = file.type || "image/png";
         const img = new Image();
         img.onload = () => {
@@ -355,8 +355,9 @@
           canvas.classList.remove("hidden");
           tkResetPts();
           document.getElementById("tk-ai-status").textContent =
-            `Gambar "${name}" siap! Klik tombol ✨ Analisis Gambar dengan AI atau kalibrasi skala di kanvas.`;
-          toast("Gambar denah berhasil dimuat!");
+            `Gambar "${name}" diterima. Otomatis menganalisis kebutuhan material & RAB...`;
+          toast("Gambar dimuat! Memulai analisis otomatis...");
+          tkAnalyzeWithAI();
         };
         img.src = dataUrl;
       };
@@ -482,7 +483,7 @@
       localStorage.setItem("kalkulatortek_boq", JSON.stringify(state.boq));
       renderBoq();
       document.getElementById("tk-boq-name").value = "";
-      toast(`Berhasil kirim ${vol.toFixed(2)} ${unit} ke BoQ!`);
+      toast(`Berhasil kirim ${vol.toFixed(2)} ${unit} ke Rekap RAB!`);
     }
 
     function importAiToBoq() {
@@ -502,7 +503,7 @@
       });
       localStorage.setItem("kalkulatortek_boq", JSON.stringify(state.boq));
       renderBoq();
-      toast(`${state.lastAiRab.length} item RAB berhasil dikirim ke Tab BoQ!`);
+      toast(`${state.lastAiRab.length} item RAB dikirim ke Tab Rekap RAB!`);
       switchTab("boq");
     }
 
@@ -562,11 +563,111 @@
       renderBoq();
     }
 
+    function exportAiToExcel() {
+      if (typeof XLSX === "undefined") {
+        toast("Library Excel belum siap, coba refresh halaman.");
+        return;
+      }
+      const wb = XLSX.utils.book_new();
+
+      // Sheet 1: Estimasi RAB
+      const rabRows = (state.lastAiRab || []).map((item, i) => {
+        const vol = Number(item.volume) || 0;
+        const harga = Number(item.hargaSatuan) || 0;
+        return {
+          No: i + 1,
+          Kategori: item.kategori || "-",
+          "Uraian Pekerjaan": item.uraian || "-",
+          Volume: vol,
+          Satuan: item.satuan || "-",
+          "Harga Satuan (Rp)": harga,
+          "Total (Rp)": vol * harga
+        };
+      });
+      const grandTotal = rabRows.reduce((acc, r) => acc + r["Total (Rp)"], 0);
+      rabRows.push({
+        No: "",
+        Kategori: "",
+        "Uraian Pekerjaan": "TOTAL ESTIMASI RAB",
+        Volume: "",
+        Satuan: "",
+        "Harga Satuan (Rp)": "",
+        "Total (Rp)": grandTotal
+      });
+      const wsRab = XLSX.utils.json_to_sheet(rabRows);
+      XLSX.utils.book_append_sheet(wb, wsRab, "RAB");
+
+      // Sheet 2: Kebutuhan Material
+      const matRows = (state.lastAiMaterial || []).map((m, i) => ({
+        No: i + 1,
+        "Nama Material": m.nama || "-",
+        Jumlah: Number(m.jumlah) || 0,
+        Satuan: m.satuan || "-",
+        Catatan: m.catatan || "-"
+      }));
+      const wsMat = XLSX.utils.json_to_sheet(matRows);
+      XLSX.utils.book_append_sheet(wb, wsMat, "Kebutuhan Material");
+
+      XLSX.writeFile(wb, "KalkulatorTek_Material_RAB.xlsx");
+      toast("File Excel (.xlsx) berhasil diunduh!");
+    }
+
+    function exportBoqToExcel() {
+      if (typeof XLSX === "undefined") {
+        toast("Library Excel belum siap, coba refresh halaman.");
+        return;
+      }
+      if (!state.boq.length) {
+        toast("Daftar RAB masih kosong.");
+        return;
+      }
+      const wb = XLSX.utils.book_new();
+      const rows = state.boq.map((r, i) => {
+        const vol = Number(r.vol) || 0;
+        const price = Number(r.price) || 0;
+        return {
+          No: i + 1,
+          "Uraian Pekerjaan": r.name || "-",
+          Volume: vol,
+          Satuan: r.unit || "-",
+          "Harga Satuan (Rp)": price,
+          "Total (Rp)": vol * price
+        };
+      });
+      const grandTotal = rows.reduce((acc, r) => acc + r["Total (Rp)"], 0);
+      rows.push({
+        No: "",
+        "Uraian Pekerjaan": "TOTAL KESELURUHAN RAB",
+        Volume: "",
+        Satuan: "",
+        "Harga Satuan (Rp)": "",
+        "Total (Rp)": grandTotal
+      });
+      const ws = XLSX.utils.json_to_sheet(rows);
+      XLSX.utils.book_append_sheet(wb, ws, "Rekap RAB");
+
+      if (state.lastAiMaterial && state.lastAiMaterial.length) {
+        const matRows = state.lastAiMaterial.map((m, i) => ({
+          No: i + 1,
+          "Nama Material": m.nama || "-",
+          Jumlah: Number(m.jumlah) || 0,
+          Satuan: m.satuan || "-",
+          Catatan: m.catatan || "-"
+        }));
+        const wsMat = XLSX.utils.json_to_sheet(matRows);
+        XLSX.utils.book_append_sheet(wb, wsMat, "Kebutuhan Material");
+      }
+
+      XLSX.writeFile(wb, "Rekap_RAB_KalkulatorTek.xlsx");
+      toast("File Excel Rekap RAB berhasil diunduh!");
+    }
+
     async function tkAnalyzeWithAI() {
       const statusEl = document.getElementById("tk-ai-status");
       const resEl = document.getElementById("tk-ai-result");
       const structEl = document.getElementById("tk-ai-structured");
       const btn = document.getElementById("btn-tk-ai");
+      const btnXlsx = document.getElementById("btn-export-ai-xlsx");
 
       if (!tk.rawBase64) {
         toast("Upload file gambar atau PDF terlebih dahulu!");
@@ -578,6 +679,7 @@
       statusEl.textContent = `Mengirim ${tk.fileName || "file"} ke server /api/analyze (Gemini AI)...`;
       resEl.classList.add("hidden");
       structEl.classList.add("hidden");
+      btnXlsx.classList.add("hidden");
 
       try {
         const resp = await fetch("/api/analyze", {
@@ -591,15 +693,33 @@
         const data = await resp.json();
         if (!resp.ok) throw new Error(data.error || "Gagal menghubungi server AI.");
 
-        if (data.structured && Array.isArray(data.structured.rab)) {
+        if (data.structured && (Array.isArray(data.structured.rab) || Array.isArray(data.structured.material))) {
           const s = data.structured;
-          state.lastAiRab = s.rab;
+          state.lastAiRab = s.rab || [];
+          state.lastAiMaterial = s.material || [];
+          state.lastAiSummary = s.ringkasan || "";
+          state.lastAiNotes = s.catatan || [];
+
           document.getElementById("ai-ringkasan").textContent = s.ringkasan || "-";
+
+          const matBody = document.getElementById("ai-mat-tbody");
+          matBody.innerHTML = "";
+          (s.material || []).forEach((m, idx) => {
+            const tr = document.createElement("tr");
+            tr.innerHTML = `
+              <td class="p-2.5">${idx + 1}</td>
+              <td class="p-2.5 font-medium">${m.nama}</td>
+              <td class="p-2.5 text-right font-semibold">${Number(m.jumlah || 0).toFixed(2)}</td>
+              <td class="p-2.5">${m.satuan || "-"}</td>
+              <td class="p-2.5 text-slate-500">${m.catatan || "-"}</td>
+            `;
+            matBody.appendChild(tr);
+          });
 
           const rabBody = document.getElementById("ai-rab-tbody");
           rabBody.innerHTML = "";
           let totalRab = 0;
-          s.rab.forEach((item, idx) => {
+          (s.rab || []).forEach((item, idx) => {
             const vol = Number(item.volume) || 0;
             const harga = Number(item.hargaSatuan) || 0;
             const sub = vol * harga;
@@ -620,20 +740,6 @@
           });
           document.getElementById("ai-rab-total").textContent = fmtRp(totalRab);
 
-          const matBody = document.getElementById("ai-mat-tbody");
-          matBody.innerHTML = "";
-          (s.material || []).forEach((m, idx) => {
-            const tr = document.createElement("tr");
-            tr.innerHTML = `
-              <td class="p-2.5">${idx + 1}</td>
-              <td class="p-2.5 font-medium">${m.nama}</td>
-              <td class="p-2.5 text-right font-semibold">${Number(m.jumlah || 0).toFixed(2)}</td>
-              <td class="p-2.5">${m.satuan || "-"}</td>
-              <td class="p-2.5 text-slate-500">${m.catatan || "-"}</td>
-            `;
-            matBody.appendChild(tr);
-          });
-
           const catUl = document.getElementById("ai-catatan");
           catUl.innerHTML = "";
           (s.catatan || []).forEach((c) => {
@@ -643,13 +749,14 @@
           });
 
           structEl.classList.remove("hidden");
+          btnXlsx.classList.remove("hidden");
         } else {
           resEl.textContent = data.result || "Tidak ada hasil.";
           resEl.classList.remove("hidden");
         }
 
-        statusEl.textContent = "Selesai! Estimasi Volume, Material & RAB berhasil dibuat. Tetap verifikasi harga & dimensi di lapangan.";
-        toast("Analisis Volume, Material & RAB selesai!");
+        statusEl.textContent = "Selesai! Estimasi Kebutuhan Material & RAB berhasil dibuat. Klik 'Unduh Excel (.xlsx)' untuk menyimpan.";
+        toast("Analisis selesai! Siap diunduh ke Excel.");
       } catch (err) {
         statusEl.textContent = "Gagal: " + err.message + " (Pastikan GEMINI_API_KEY sudah diisi di Vercel.)";
         toast("Analisis AI gagal");
