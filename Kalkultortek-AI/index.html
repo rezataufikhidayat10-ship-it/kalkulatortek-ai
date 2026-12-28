@@ -29,6 +29,7 @@
       </div>
       <div class="flex gap-2">
         <button onclick="switchTab('takeoff')" id="tab-takeoff" class="px-3.5 py-2 rounded-lg text-sm font-semibold bg-emerald-600 text-white transition">📐 Analisis &amp; Ukur</button>
+        <button onclick="switchTab('manual')" id="tab-manual" class="px-3.5 py-2 rounded-lg text-sm font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 transition">🧮 Kalkulator Manual</button>
         <button onclick="switchTab('boq')" id="tab-boq" class="px-3.5 py-2 rounded-lg text-sm font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 transition">💰 Rekap RAB (<span id="boq-count">0</span>)</button>
       </div>
     </div>
@@ -201,6 +202,57 @@
       </div>
     </section>
 
+    <!-- TAB 1.5: KALKULATOR MANUAL (SNI) -->
+    <section id="view-manual" class="hidden space-y-5">
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">🧮 Kalkulator Volume &amp; Kebutuhan Material (SNI)</h2>
+            <p class="text-xs text-slate-500">Hitung cepat kebutuhan semen, pasir, batu, bata, keramik, dan cat dari ukuran langsung, lalu kirim ke Rekap RAB.</p>
+          </div>
+          <select id="calc-type" onchange="renderCalcForm()" class="px-3.5 py-2 rounded-xl border border-slate-300 bg-slate-50 text-sm font-semibold text-slate-800">
+            <option value="beton">1. Pekerjaan Beton / Cor (m³)</option>
+            <option value="bata">2. Pasangan Dinding Bata Merah / Hebel (m²)</option>
+            <option value="plester">3. Plesteran &amp; Acian Dinding (m²)</option>
+            <option value="keramik">4. Pasangan Lantai Keramik (m²)</option>
+            <option value="cat">5. Pengecatan Dinding (m²)</option>
+          </select>
+        </div>
+
+        <div id="calc-inputs" class="grid grid-cols-1 sm:grid-cols-4 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200"></div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div class="bg-slate-900 text-white rounded-xl p-4 flex flex-col justify-center">
+            <div class="text-xs text-slate-300">Total Volume Pekerjaan</div>
+            <div id="calc-vol-out" class="text-2xl font-bold text-emerald-400 mt-1">0.00 m³</div>
+            <div id="calc-vol-desc" class="text-xs text-slate-400 mt-1">P × L × T</div>
+          </div>
+
+          <div class="lg:col-span-2 border border-slate-200 rounded-xl overflow-hidden">
+            <table class="w-full text-xs sm:text-sm text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-100 text-slate-700">
+                  <th class="p-2.5">Material</th>
+                  <th class="p-2.5 text-right">Kebutuhan</th>
+                  <th class="p-2.5">Satuan</th>
+                  <th class="p-2.5">Keterangan</th>
+                </tr>
+              </thead>
+              <tbody id="calc-mat-tbody" class="divide-y divide-slate-200 bg-white"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap gap-2 items-center pt-1">
+          <input id="calc-boq-name" type="text" placeholder="Nama item untuk Rekap RAB (otomatis terisi)" class="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          <input id="calc-boq-price" type="number" placeholder="Harga Satuan (Rp) opsional" class="w-48 px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          <button onclick="calcSendToBoq()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition">
+            + Kirim ke Rekap RAB
+          </button>
+        </div>
+      </div>
+    </section>
+
     <!-- TAB 2: REKAP RAB -->
     <section id="view-boq" class="hidden space-y-4">
       <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
@@ -277,9 +329,14 @@
 
     function switchTab(tab) {
       document.getElementById("view-takeoff").classList.toggle("hidden", tab !== "takeoff");
+      document.getElementById("view-manual").classList.toggle("hidden", tab !== "manual");
       document.getElementById("view-boq").classList.toggle("hidden", tab !== "boq");
       document.getElementById("tab-takeoff").className =
         tab === "takeoff"
+          ? "px-3.5 py-2 rounded-lg text-sm font-semibold bg-emerald-600 text-white transition"
+          : "px-3.5 py-2 rounded-lg text-sm font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 transition";
+      document.getElementById("tab-manual").className =
+        tab === "manual"
           ? "px-3.5 py-2 rounded-lg text-sm font-semibold bg-emerald-600 text-white transition"
           : "px-3.5 py-2 rounded-lg text-sm font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 transition";
       document.getElementById("tab-boq").className =
@@ -766,6 +823,160 @@
       }
     }
 
+    // ---- KALKULATOR MANUAL (SNI) ----
+    const calcState = { lastVol: 0, lastUnit: "m³", lastName: "Cor Beton", lastMats: [] };
+
+    function renderCalcForm() {
+      const type = document.getElementById("calc-type").value;
+      const box = document.getElementById("calc-inputs");
+      if (type === "beton") {
+        box.innerHTML = `
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Panjang (m)</label><input id="c-p" type="number" step="0.01" value="5" oninput="runManualCalc()" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm" /></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Lebar (m)</label><input id="c-l" type="number" step="0.01" value="4" oninput="runManualCalc()" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm" /></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Tebal / Tinggi (m)</label><input id="c-t" type="number" step="0.01" value="0.12" oninput="runManualCalc()" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm" /></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Mutu Beton</label><select id="c-mutu" onchange="runManualCalc()" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm"><option value="k225">K-225 (1:2:3)</option><option value="k175">K-175</option></select></div>
+        `;
+      } else if (type === "bata") {
+        box.innerHTML = `
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Panjang Dinding (m)</label><input id="c-p" type="number" step="0.01" value="10" oninput="runManualCalc()" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm" /></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Tinggi Dinding (m)</label><input id="c-t" type="number" step="0.01" value="3.5" oninput="runManualCalc()" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm" /></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Luas Bukaan / Pintu (m²)</label><input id="c-b" type="number" step="0.01" value="2" oninput="runManualCalc()" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm" /></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Jenis Bata</label><select id="c-jenis" onchange="runManualCalc()" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm"><option value="hebel">Bata Ringan / Hebel 10cm</option><option value="merah">Bata Merah ½ Bata</option></select></div>
+        `;
+      } else if (type === "plester") {
+        box.innerHTML = `
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Panjang Dinding (m)</label><input id="c-p" type="number" step="0.01" value="10" oninput="runManualCalc()" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm" /></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Tinggi Dinding (m)</label><input id="c-t" type="number" step="0.01" value="3.5" oninput="runManualCalc()" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm" /></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Jumlah Sisi</label><select id="c-sisi" onchange="runManualCalc()" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm"><option value="2">2 Sisi (Luar & Dalam)</option><option value="1">1 Sisi</option></select></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Luas Bukaan (m²)</label><input id="c-b" type="number" step="0.01" value="2" oninput="runManualCalc()" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm" /></div>
+        `;
+      } else if (type === "keramik") {
+        box.innerHTML = `
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Panjang Ruangan (m)</label><input id="c-p" type="number" step="0.01" value="6" oninput="runManualCalc()" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm" /></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Lebar Ruangan (m)</label><input id="c-l" type="number" step="0.01" value="5" oninput="runManualCalc()" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm" /></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Cadangan / Waste (%)</label><input id="c-w" type="number" step="1" value="5" oninput="runManualCalc()" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm" /></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Ukuran Keramik</label><select id="c-uk" onchange="runManualCalc()" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm"><option value="60">60 × 60 cm (1.44 m²/dus)</option><option value="40">40 × 40 cm (1.00 m²/dus)</option></select></div>
+        `;
+      } else if (type === "cat") {
+        box.innerHTML = `
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Panjang Dinding (m)</label><input id="c-p" type="number" step="0.01" value="10" oninput="runManualCalc()" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm" /></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Tinggi Dinding (m)</label><input id="c-t" type="number" step="0.01" value="3.5" oninput="runManualCalc()" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm" /></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Jumlah Sisi</label><select id="c-sisi" onchange="runManualCalc()" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm"><option value="2">2 Sisi</option><option value="1">1 Sisi</option></select></div>
+          <div><label class="block text-xs font-semibold text-slate-600 mb-1">Jumlah Lapis Cat</label><select id="c-lapis" onchange="runManualCalc()" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm"><option value="2">2 Lapis</option><option value="3">3 Lapis</option></select></div>
+        `;
+      }
+      runManualCalc();
+    }
+
+    function runManualCalc() {
+      const type = document.getElementById("calc-type").value;
+      const num = (id) => Math.max(0, parseFloat(document.getElementById(id)?.value) || 0);
+      let vol = 0, unit = "m²", desc = "", name = "", mats = [];
+
+      if (type === "beton") {
+        const p = num("c-p"), l = num("c-l"), t = num("c-t");
+        const mutu = document.getElementById("c-mutu")?.value || "k225";
+        vol = p * l * t; unit = "m³"; desc = `${p} × ${l} × ${t} m`;
+        name = `Pekerjaan Cor Beton ${mutu.toUpperCase()}`;
+        const semKg = mutu === "k225" ? 371 : 326;
+        mats = [
+          { nama: "Semen Portland (PC 50kg)", jumlah: (vol * semKg) / 50, satuan: "sak", catatan: `${semKg} kg/m³` },
+          { nama: "Pasir Beton", jumlah: vol * 0.54, satuan: "m³", catatan: "Asumsi SNI" },
+          { nama: "Batu Pecah / Split 2/3", jumlah: vol * 0.81, satuan: "m³", catatan: "Asumsi SNI" },
+          { nama: "Air Kerja", jumlah: vol * 215, satuan: "liter", catatan: "Air bersih" }
+        ];
+      } else if (type === "bata") {
+        const p = num("c-p"), t = num("c-t"), b = num("c-b");
+        const jenis = document.getElementById("c-jenis")?.value || "hebel";
+        vol = Math.max(0, p * t - b); unit = "m²"; desc = `(${p} × ${t}) − ${b} m² bukaan`;
+        if (jenis === "hebel") {
+          name = "Pasangan Dinding Bata Ringan (Hebel)";
+          mats = [
+            { nama: "Bata Ringan / Hebel 10 cm", jumlah: vol * 8.33, satuan: "buah", catatan: "8.33 bh/m²" },
+            { nama: "Semen Mortar Perekat (40kg)", jumlah: vol * 0.1, satuan: "sak", catatan: "±4 kg/m²" }
+          ];
+        } else {
+          name = "Pasangan Dinding Bata Merah ½ Bata";
+          mats = [
+            { nama: "Bata Merah", jumlah: vol * 70, satuan: "buah", catatan: "70 bh/m²" },
+            { nama: "Semen Portland (PC 50kg)", jumlah: (vol * 11.5) / 50, satuan: "sak", catatan: "Spasi 1:4" },
+            { nama: "Pasir Pasang", jumlah: vol * 0.043, satuan: "m³", catatan: "SNI" }
+          ];
+        }
+      } else if (type === "plester") {
+        const p = num("c-p"), t = num("c-t"), sisi = num("c-sisi") || 1, b = num("c-b");
+        vol = Math.max(0, (p * t - b) * sisi); unit = "m²"; desc = `(${p} × ${t} − ${b}) × ${sisi} sisi`;
+        name = "Pekerjaan Plesteran & Acian Dinding";
+        mats = [
+          { nama: "Semen Plesteran (PC 50kg)", jumlah: (vol * 6.24) / 50, satuan: "sak", catatan: "Tebal 15 mm (1:4)" },
+          { nama: "Pasir Pasang", jumlah: vol * 0.024, satuan: "m³", catatan: "Pasir ayak halus" },
+          { nama: "Semen Acian (PC 50kg)", jumlah: (vol * 3.25) / 50, satuan: "sak", catatan: "Acian halus" }
+        ];
+      } else if (type === "keramik") {
+        const p = num("c-p"), l = num("c-l"), w = num("c-w"), uk = document.getElementById("c-uk")?.value || "60";
+        vol = p * l; unit = "m²"; desc = `${p} × ${l} m (+${w}% cadangan)`;
+        const m2PerDus = uk === "60" ? 1.44 : 1.0;
+        name = `Pasangan Lantai Keramik ${uk}×${uk} cm`;
+        mats = [
+          { nama: `Keramik ${uk}×${uk} cm`, jumlah: Math.ceil((vol * (1 + w / 100)) / m2PerDus), satuan: "dus", catatan: `${m2PerDus} m²/dus` },
+          { nama: "Semen Portland (PC 50kg)", jumlah: (vol * 10) / 50, satuan: "sak", catatan: "SNI" },
+          { nama: "Pasir Pasang", jumlah: vol * 0.045, satuan: "m³", catatan: "SNI" },
+          { nama: "Semen Nat (Tile Grout)", jumlah: vol * 0.5, satuan: "kg", catatan: "Pengisi nat" }
+        ];
+      } else if (type === "cat") {
+        const p = num("c-p"), t = num("c-t"), sisi = num("c-sisi") || 1, lapis = num("c-lapis") || 2;
+        vol = p * t * sisi; unit = "m²"; desc = `${p} × ${t} × ${sisi} sisi (${lapis} lapis)`;
+        name = `Pengecatan Dinding (${lapis} Lapis)`;
+        mats = [
+          { nama: "Cat Dasar / Alkali Sealer", jumlah: vol / 10, satuan: "liter", catatan: "1 lapis dasar" },
+          { nama: "Cat Tembok Finish", jumlah: (vol * lapis) / 10, satuan: "liter", catatan: `${lapis} lapis finish` },
+          { nama: "Plamir / Dempul", jumlah: vol * 0.1, satuan: "kg", catatan: "Opsional perata" }
+        ];
+      }
+
+      calcState.lastVol = vol;
+      calcState.lastUnit = unit;
+      calcState.lastName = name;
+      calcState.lastMats = mats;
+
+      document.getElementById("calc-vol-out").textContent = `${vol.toFixed(2)} ${unit}`;
+      document.getElementById("calc-vol-desc").textContent = desc;
+      document.getElementById("calc-boq-name").value = name;
+
+      const tbody = document.getElementById("calc-mat-tbody");
+      tbody.innerHTML = "";
+      mats.forEach((m) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td class="p-2.5 font-medium text-slate-800">${m.nama}</td>
+          <td class="p-2.5 text-right font-bold text-indigo-700">${Number(m.jumlah).toFixed(2)}</td>
+          <td class="p-2.5">${m.satuan}</td>
+          <td class="p-2.5 text-slate-500 text-xs">${m.catatan}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function calcSendToBoq() {
+      const name = document.getElementById("calc-boq-name").value.trim() || calcState.lastName;
+      const price = Number(document.getElementById("calc-boq-price").value) || 0;
+      if (calcState.lastVol <= 0) {
+        toast("Volume masih 0!");
+        return;
+      }
+      state.boq.push({
+        id: Date.now(),
+        name,
+        vol: Number(calcState.lastVol.toFixed(2)),
+        unit: calcState.lastUnit,
+        price
+      });
+      localStorage.setItem("kalkulatortek_boq", JSON.stringify(state.boq));
+      renderBoq();
+      toast(`"${name}" (${calcState.lastVol.toFixed(2)} ${calcState.lastUnit}) ditambahkan ke Rekap RAB!`);
+    }
+
+    renderCalcForm();
     renderBoq();
   </script>
 </body>
